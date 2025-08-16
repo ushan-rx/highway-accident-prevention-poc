@@ -1,0 +1,49 @@
+version: "3.9"
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: ${PG_USER:-postgres}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-postgres}
+      POSTGRES_DB: ${PG_DB:-hialerts}
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d
+
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+
+  nats:
+    image: nats:2
+    command: ["-js","-sd","/data"]
+    ports: ["4222:4222","8222:8222"]
+    volumes: [ "natsdata:/data" ]
+
+  api:
+    build: ./api-spring
+    env_file: ./.env
+    depends_on: [postgres, nats, redis]
+    ports: ["8080:8080"]
+
+  gateway:
+    build: ./gateway-node
+    env_file: ./.env
+    depends_on: [nats, api, redis]
+    ports: ["8081:8081"]
+
+  processor:
+    build: ./processor-go
+    env_file: ./.env
+    depends_on: [nats, postgres, redis]
+
+  web:
+    image: nginx:alpine
+    volumes:
+      - ./web-demo:/usr/share/nginx/html:ro
+    ports: ["5173:80"]
+
+volumes:
+  pgdata:
+  natsdata:
